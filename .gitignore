@@ -1,0 +1,91 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environments
+venv/
+.venv/
+env/
+.virtualenv/
+
+# Environment files
+.env
+*.env
+.env.*
+*.env.local
+.envrc
+!.env.example
+!.env.sample
+!.env.template
+
+# Local credentials and secret configuration
+.aws/
+.netrc
+_netrc
+.pypirc
+.npmrc.local
+.secrets/
+secrets.local.*
+credentials.local.*
+config.local.*
+settings.local.*
+credentials.json
+credentials.ini
+service-account.json
+api_keys.json
+api_keys.txt
+secrets.json
+secrets.yaml
+secrets.yml
+secrets.toml
+passwords.txt
+passwords.csv
+passwords.json
+
+# Private keys and certificate bundles
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+id_ecdsa
+# Exact fixtures required by the loopback TLS tests.
+!/tests/fixtures/localhost-cert.pem
+!/tests/fixtures/localhost-key.pem
+
+# Logs and temporary files
+*.log
+*.log.*
+*.tmp
+*.temp
+*.bak
+*~
+
+# Test cache
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+
+# IDE
+.vscode/
+.idea/
+.vs/
+*.swo
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
