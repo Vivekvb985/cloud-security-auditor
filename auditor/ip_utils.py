@@ -20,6 +20,8 @@ Dangerous IPs we block:
     - Private   : 10.x, 172.16-31.x, 192.168.x  → internal networks
     - Link-local: 169.254.x.x  → special local range, not routable on the internet
     - Cloud metadata: 169.254.169.254  → lets attackers steal cloud credentials
+    - Shared IPv4 space: 100.64.0.0/10
+    - Multicast: IPv4 and IPv6 addresses for groups of receivers
 """
 
 import ipaddress
@@ -28,6 +30,7 @@ import ipaddress
 # instance metadata (secrets, credentials, config).
 # Blocking this one IP is critical for cloud security.
 CLOUD_METADATA_IP = "169.254.169.254"
+SHARED_IPV4_NETWORK = ipaddress.IPv4Network("100.64.0.0/10")
 
 
 def _parse(ip: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
@@ -204,8 +207,7 @@ def is_restricted(ip: str) -> bool:
     Return True if the IP is dangerous and should be blocked.
 
     This is the main function that ssrf_guard.py calls.
-    It combines ALL the checks above into a single yes/no answer:
-      blocked = loopback OR private OR link-local
+    It blocks loopback, private, link-local, shared IPv4, and multicast addresses.
 
     We don't need to check is_cloud_metadata() separately here because
     169.254.169.254 is already covered by is_link_local().
@@ -214,7 +216,7 @@ def is_restricted(ip: str) -> bool:
         ip: An IP address string.
 
     Returns:
-        True if the IP should be blocked, False if it's safe to use.
+        True if the IP matches a blocked category, False otherwise.
         Invalid IPs return False (they will be caught later by socket errors).
 
     Examples:
@@ -224,5 +226,14 @@ def is_restricted(ip: str) -> bool:
         >>> is_restricted("8.8.8.8")         # False — public Google DNS
         >>> is_restricted("not-an-ip")       # False — invalid (not an IP at all)
     """
-    # Short-circuit: if any single check is True, we block immediately.
-    return is_loopback(ip) or is_private(ip) or is_link_local(ip)
+    addr = _parse(ip)
+    if addr is None:
+        return False
+
+    return (
+        addr.is_loopback
+        or addr.is_private
+        or addr.is_link_local
+        or addr.is_multicast
+        or (isinstance(addr, ipaddress.IPv4Address) and addr in SHARED_IPV4_NETWORK)
+    )

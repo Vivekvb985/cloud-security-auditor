@@ -218,8 +218,7 @@ class TestIsCloudMetadata:
 class TestIsRestricted:
     """
     is_restricted() is the master gatekeeper.
-    It returns True if an IP is dangerous for ANY reason:
-      loopback OR private OR link-local.
+    It blocks loopback, private, link-local, shared IPv4, and multicast addresses.
     ssrf_guard.py calls this one function — it never calls the others directly.
     """
 
@@ -250,6 +249,22 @@ class TestIsRestricted:
     def test_link_local_is_restricted(self):
         """Any link-local IP, not just the metadata one, must be blocked."""
         assert is_restricted("169.254.0.1") is True
+
+    @pytest.mark.parametrize("ip", ["100.64.0.0", "100.127.255.255"])
+    def test_shared_ipv4_boundaries_are_restricted(self, ip):
+        assert is_restricted(ip) is True
+
+    @pytest.mark.parametrize("ip", ["100.63.255.255", "100.128.0.0"])
+    def test_addresses_next_to_shared_ipv4_range_are_not_restricted(self, ip):
+        assert is_restricted(ip) is False
+
+    @pytest.mark.parametrize("ip", ["224.0.0.1", "ff02::1"])
+    def test_multicast_is_restricted(self, ip):
+        assert is_restricted(ip) is True
+
+    @pytest.mark.parametrize("ip", ["::ffff:100.64.0.1", "::ffff:224.0.0.1"])
+    def test_ipv4_mapped_shared_and_multicast_addresses_are_restricted(self, ip):
+        assert is_restricted(ip) is True
 
     def test_public_google_dns_not_restricted(self):
         """8.8.8.8 is a public IP → must NOT be blocked."""
