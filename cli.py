@@ -24,9 +24,10 @@ Both flags are optional but at least one must be provided.
 Print a help message and exit if neither is given.
 """
 import argparse
+import sys
 
 
-def main():
+def main(argv=None) -> int:
     """Parse args and dispatch to the correct auditor modules."""
     parser = argparse.ArgumentParser(
         prog="cloud-security-auditor",
@@ -44,27 +45,39 @@ def main():
         help="Audit HTTP security headers returned by a URL.",
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
-    if not args.check_ssrf and not args.audit_headers:
+    if not args.check_ssrf and args.audit_headers is None:
         parser.print_help()
-        return
+        return 0
 
-    # TODO: import and call auditor modules here once implemented.
-    # Example (uncomment when ready):
-    #
-    # from auditor.ssrf_guard import validate_url, SSRFBlockedError
-    # from auditor.header_auditor import audit_headers
-    # from auditor.reporter import print_ssrf_result, print_header_audit
-    #
-    # if args.check_ssrf:
-    #     ...
-    #
-    # if args.audit_headers:
-    #     ...
+    if args.check_ssrf:
+        print("CLI scaffolding ready - implement the auditor modules, then wire them up here.")
 
-    print("CLI scaffolding ready — implement the auditor modules, then wire them up here.")
+    if args.audit_headers is None:
+        return 0
+
+    from requests import RequestException
+
+    from auditor.header_auditor import audit_headers
+    from auditor.reporter import print_header_audit
+    from auditor.ssrf_guard import SSRFBlockedError
+
+    try:
+        result = audit_headers(args.audit_headers)
+    except SSRFBlockedError as exc:
+        print(f"URL blocked: {exc.reason}", file=sys.stderr)
+        return 3
+    except ValueError:
+        print("Invalid URL: provide an HTTP or HTTPS URL without credentials.", file=sys.stderr)
+        return 2
+    except RequestException:
+        print("Audit failed: could not retrieve the response.", file=sys.stderr)
+        return 1
+
+    print_header_audit(result)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

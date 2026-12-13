@@ -30,18 +30,12 @@ Functions to implement:
           [SAFE]    https://example.com → 93.184.216.34
 
     print_header_audit(result: dict)
-        Pretty-prints the full header audit result.
-        Shows: URL, grade, score, a green checkmark for each present header,
-        and a red cross for each missing header with its description.
-        Example:
-          === Header Audit: https://example.com ===
-          Grade: B  (5/6 headers present)
-          [✓] strict-transport-security
-          [✓] x-content-type-options
-          [✗] content-security-policy — Prevents XSS and data injection attacks.
+        Prints the baseline score, header outcomes, and unscored CORS observations.
 """
 import colorama
 from colorama import Fore, Style
+
+from auditor.header_auditor import SECURITY_HEADERS
 
 # Initialise colorama once when this module is imported.
 # `autoreset=True` means each print() call resets color automatically.
@@ -55,4 +49,46 @@ def print_ssrf_result(url: str, resolved_ip: str, blocked: bool, reason: str = "
 
 def print_header_audit(result: dict) -> None:
     """Pretty-print a header audit result dict to stdout."""
-    raise NotImplementedError("Implement me!")
+    present = result["present"]
+    missing = result["missing"]
+    header_findings = {}
+    cors_observations = []
+    other_findings = []
+    for finding in result.get("findings", []):
+        subject, separator, reason = finding.partition(": ")
+        if separator and subject == "CORS":
+            cors_observations.append(reason)
+        elif separator and subject in present:
+            header_findings.setdefault(subject, []).append(reason)
+        else:
+            other_findings.append(finding)
+
+    print(f"Header audit — {result['url']}")
+    print(f"Baseline score {result['score']}/6  |  Grade {result['grade']}")
+
+    print("\nPresent headers")
+    if not present:
+        print("  None")
+    for name in present:
+        if name in header_findings:
+            reasons = " ".join(header_findings[name])
+            print(f"  [NO POINT] {name} — {reasons}")
+        else:
+            print(f"  [PASS]     {name}")
+
+    print("\nMissing headers")
+    if not missing:
+        print("  None")
+    for name in missing:
+        description = SECURITY_HEADERS.get(name)
+        detail = f" — {description}" if description else ""
+        print(f"  [MISSING]  {name}{detail}")
+
+    if other_findings:
+        print("\nFindings")
+        for finding in other_findings:
+            print(f"  {finding}")
+    if cors_observations:
+        print("\nCORS observations (unscored)")
+        for observation in cors_observations:
+            print(f"  {observation}")
