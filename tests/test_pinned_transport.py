@@ -2,6 +2,7 @@
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from select import select
 import socket
 import ssl
 from threading import Thread
@@ -70,10 +71,14 @@ def local_dns(monkeypatch):
     monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
     monkeypatch.delenv("CURL_CA_BUNDLE", raising=False)
 
-    def allow_test_server(hostname):
+    def allow_test_server(hostname, proxy_port=None):
         lookups = []
+        getaddrinfo = socket.getaddrinfo
 
-        def resolve(host, port):
+        def resolve(host, port, *args, **kwargs):
+            # Let a connection attempt to the test proxy reach its listener.
+            if proxy_port is not None and (host, port) == (LOOPBACK, proxy_port):
+                return getaddrinfo(host, port, *args, **kwargs)
             lookups.append((host, port))
             assert lookups == [(hostname, None)], "Unexpected second address lookup"
             return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (LOOPBACK, 0))]
@@ -132,3 +137,46 @@ def test_https_rejects_invalid_certificates(
     assert sni_seen == [hostname]
     assert requests_seen == []
     assert lookups == [(hostname, None)]
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+@pytest.mark.parametrize(
+    "no_proxy", ["unrelated.test", HOSTNAME], ids=["proxy-selected", "proxy-bypassed"]
+)
+def test_proxy_environment_keeps_connection_pinned(
+    local_server, local_dns, monkeypatch, scheme, no_proxy
+):
+    use_tls = scheme == "https"
+    port, requests_seen, sni_seen = local_server(use_tls=use_tls)
+    if use_tls:
+        monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(CERTIFICATE))
+
+    # Remove inherited values that could override the test's proxy settings.
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    monkeypatch.delenv("REQUEST_METHOD", raising=False)
+
+    path = "/proxy-check?source=local"
+    url = f"{scheme}://{HOSTNAME}:{port}{path}"
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as proxy:
+        proxy.bind((LOOPBACK, 0))
+        proxy.listen()
+        proxy_port = proxy.getsockname()[1]
+        proxy_url = f"http://{LOOPBACK}:{proxy_port}"
+        monkeypatch.setenv("HTTP_PROXY", proxy_url)
+        monkeypatch.setenv("HTTPS_PROXY", proxy_url)
+        monkeypatch.setenv("NO_PROXY", no_proxy)
+        lookups = local_dns(HOSTNAME, proxy_port=proxy_port)
+
+        response = ssrf_guard.safe_get(url)
+
+        # A readable listening socket would have a pending connection.
+        pending, _, _ = select([proxy], [], [], 0)
+        assert not pending, "The request connected to the proxy listener"
+
+    assert response.status_code == 200
+    assert requests_seen == [(LOOPBACK, f"{HOSTNAME}:{port}", path)]
+    assert lookups == [(HOSTNAME, None)]
+    if use_tls:
+        assert sni_seen == [HOSTNAME]

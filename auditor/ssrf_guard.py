@@ -334,6 +334,10 @@ class _PinnedAdapter(HTTPAdapter):
         """Connection hook for older Requests versions."""
         return self._build_pinned_pool(url)
 
+    def request_url(self, request, proxies):
+        """Use direct request formatting because the pinned socket connects directly."""
+        return super().request_url(request, proxies=None)
+
     def _build_pinned_pool(self, url):
         scheme, host, port = _parse_url(url)
         pool_type = _PinnedHTTPSConnectionPool if scheme == "https" else _PinnedHTTPConnectionPool
